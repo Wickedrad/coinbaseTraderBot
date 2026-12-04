@@ -1,0 +1,41 @@
+name: TradingView live read
+
+# Read-only research: pulls BTC.D, USDT.D and context series from TradingView through tvdatafeed (no login) and commits
+# the CSVs back to the branch under research/btcd_fractal/live/. Nothing from the server or bot.env; no bot code touched.
+on:
+  workflow_dispatch:
+  push:
+    branches: [claude/project-thread-pgt8c3]
+    paths:
+      - '.github/workflows/tv-live-read.yml'
+      - 'research/btcd_fractal/live_read.py'
+
+permissions:
+  contents: write
+
+concurrency:
+  group: tv-live-read-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  read:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.11'
+      - name: Install
+        run: |
+          pip install -q --disable-pip-version-check pandas websocket-client requests
+          pip install -q --disable-pip-version-check --no-cache-dir git+https://github.com/rongardF/tvdatafeed.git
+      - name: Read TradingView
+        run: python3 research/btcd_fractal/live_read.py --out research/btcd_fractal/live
+      - name: Commit the read back to the branch
+        run: |
+          git config user.name "github-actions[bot]"
+          git config user.email "41898783+github-actions[bot]@users.noreply.github.com"
+          git add -f research/btcd_fractal/live
+          git commit -q -m "TradingView live read (run ${{ github.run_id }}) [skip ci]" || { echo "nothing to commit"; exit 0; }
+          for i in 1 2 3 4; do git pull -q --rebase origin "${GITHUB_REF_NAME}" && git push -q origin "HEAD:${GITHUB_REF_NAME}" && break; sleep $((2**i)); done
